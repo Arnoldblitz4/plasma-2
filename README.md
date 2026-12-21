@@ -1,8 +1,8 @@
-# PLASMA 2.0
+# KIMULI Nexus
 
 **Connect. Create. Grow.**
 
-A clean rebuild of PLASMA as a hybrid community and services platform. This repository is independent from the original `Arnoldblitz4/plasma2` repository.
+A clean rebuild of KIMULI Nexus as a hybrid community and services platform. This repository is independent from the original `Arnoldblitz4/plasma2` repository.
 
 ## Product areas
 - Home: personalised discovery and updates
