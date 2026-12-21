@@ -1,1 +1,1 @@
-import type { CapacitorConfig } from "@capacitor/cli"; const config: CapacitorConfig = { appId:"com.kimuli.plasma", appName:"PLASMA", webDir:"dist" }; export default config;
+import type { CapacitorConfig } from "@capacitor/cli"; const config: CapacitorConfig = { appId:"com.kimuli.nexus", appName:"KIMULI Nexus", webDir:"dist" }; export default config;
