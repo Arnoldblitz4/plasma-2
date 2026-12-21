@@ -1,8 +1,8 @@
-# KIMULI Nexus
+# PULSE
 
-**Connect. Create. Grow.**
+**Connect. Create. Discover.**
 
-A clean rebuild of KIMULI Nexus as a hybrid community and services platform. This repository is independent from the original `Arnoldblitz4/plasma2` repository.
+A clean rebuild of PULSE as a hybrid community and services platform. This repository is independent from the original `Arnoldblitz4/plasma2` repository.
 
 ## Product areas
 - Home: personalised discovery and updates
