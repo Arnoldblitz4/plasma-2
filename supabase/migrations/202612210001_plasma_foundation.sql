@@ -221,3 +221,23 @@ insert into public.service_categories(name,slug,description) values
 on conflict (slug) do nothing;
 
 -- No payment, wallet, payout, or financial ledger tables are included in this foundation.
+
+
+-- Prevent owners from approving their own submissions by editing status.
+create or replace function public.guard_moderated_status()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.status is distinct from old.status and not public.is_staff() then
+    raise exception 'Only staff can change moderation status';
+  end if;
+  return new;
+end $$;
+
+create trigger listings_status_guard
+before update on public.service_listings
+for each row execute function public.guard_moderated_status();
+
+create trigger communities_status_guard
+before update on public.communities
+for each row execute function public.guard_moderated_status();
