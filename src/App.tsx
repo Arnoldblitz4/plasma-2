@@ -19,23 +19,25 @@ export default function App(){
  const notify=(s:string)=>{setNotice(s);window.setTimeout(()=>setNotice(""),2500)};
 
  useEffect(()=>{
-  if(!supabase)return;
+  const client=supabase;
+  if(!client)return;
   let active=true;
-  supabase.auth.getSession().then(({data,error})=>{if(active){if(error)setAuthError(error.message);setSession(data.session)}});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{setSession(nextSession);if(!nextSession)setProfile(null)});
+  client.auth.getSession().then(({data,error})=>{if(active){if(error)setAuthError(error.message);setSession(data.session)}});
+  const {data:{subscription}}=client.auth.onAuthStateChange((_event,nextSession)=>{setSession(nextSession);if(!nextSession)setProfile(null)});
   return ()=>{active=false;subscription.unsubscribe()};
  },[]);
  useEffect(()=>{
-  if(!supabase||!session?.user)return;
+  const client=supabase;
+  if(!client||!session?.user)return;
   let active=true;
   setProfileLoading(true);
   const loadProfile=async()=>{
-   const {data,error}=await supabase.from("profiles").select("display_name,username,avatar_url,bio,account_type").eq("id",session.user.id).maybeSingle();
+   const {data,error}=await client.from("profiles").select("display_name,username,avatar_url,bio,account_type").eq("id",session.user.id).maybeSingle();
    if(!active)return;
    if(error){setAuthError("Your account is signed in, but profile data could not be loaded. "+error.message);setProfileLoading(false);return;}
    if(data){setProfile(data as Profile);setProfileLoading(false);return;}
    const fallbackName=String(session.user.user_metadata?.display_name||session.user.email?.split("@")[0]||"New member").slice(0,60);
-   const {data:created,error:createError}=await supabase.from("profiles").upsert({id:session.user.id,display_name:fallbackName},{onConflict:"id"}).select("display_name,username,avatar_url,bio,account_type").single();
+   const {data:created,error:createError}=await client.from("profiles").upsert({id:session.user.id,display_name:fallbackName},{onConflict:"id"}).select("display_name,username,avatar_url,bio,account_type").single();
    if(!active)return;
    if(createError)setAuthError("Your account is active, but its profile could not be created. "+createError.message);
    else setProfile(created as Profile);
