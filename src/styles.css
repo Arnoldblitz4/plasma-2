@@ -120,3 +120,19 @@ footer{border-top-color:#e0e6dc;color:#738176}
 .community-open{display:flex;align-items:center;gap:11px;min-width:0;flex:1;text-align:left;background:none;border:0;padding:0;color:inherit}.community-detail{border:1px solid #e1e8dd;border-radius:14px;padding:22px;margin-top:20px}.community-detail-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:22px 0}.community-detail-head h2{font:800 25px Manrope;margin:8px 0;color:#17392b}.community-detail-head p{font-size:12px;color:#718176}.post-composer{display:grid;gap:10px;padding:18px;background:#f3f7ef;border:1px solid #e1e8dd;border-radius:12px}.post-composer label{font-size:12px;font-weight:700;color:#315b43}.post-composer textarea{width:100%;resize:vertical;border:1px solid #dce5da;border-radius:9px;padding:12px;background:#fffdf7;color:#17392b;font:inherit;font-size:12px}.post-composer .primary-button{justify-self:start}.community-post-list{display:grid;gap:12px}.community-post{padding:16px;border:1px solid #e1e8dd;border-radius:11px;background:#fff}.community-post p{color:#315b43;font-size:13px;line-height:1.65;white-space:pre-wrap}.post-meta{display:flex;justify-content:space-between;gap:12px;color:#315b43;font-size:11px}.post-meta time{color:#829086;font-size:10px}
 @media(max-width:760px){.community-detail{padding:15px}.community-detail-head{align-items:flex-start;flex-direction:column}.post-meta{flex-direction:column;gap:4px}}
 @media(prefers-color-scheme:dark){:root{color:#17392b;background:#f7f5ed}body,.main-area,.content{background:#f7f5ed;color:#17392b}.sidebar,.topbar,.mobile-nav{background:#fffdf7}}
+
+
+/* PULSE trust and safety controls */
+.safety-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;padding-top:10px;border-top:1px solid #e7ece3}
+.safety-actions .text-link{display:inline-flex;align-items:center;gap:5px;font-size:11px;background:transparent;border:0;cursor:pointer}
+.policy-draft{padding:13px 14px;margin:12px 0;border:1px solid #dce8d8;border-radius:10px;background:#f3f7ef;color:#315b43}
+.policy-draft p{font-size:12px;line-height:1.6;margin:7px 0;color:#526b5b}
+.policy-draft small,.field-hint{font-size:10px;line-height:1.5;color:#758579}
+.terms-list{padding-left:20px;color:#315b43;font-size:12px;line-height:1.7}
+.moderation-panel{margin-top:28px;padding:18px;border:1px solid #dce8d8;border-radius:14px;background:#fffdf7}
+.moderation-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:14px 0;border-top:1px solid #e7ece3;color:#315b43}
+.moderation-row p{font-size:12px;line-height:1.5;margin:6px 0}
+.moderation-row small{font-size:10px;color:#758579}
+.moderation-actions{display:flex;gap:10px;flex-wrap:wrap}
+.moderation-actions .text-link{border:0;background:transparent;color:#176b49;font-size:11px;cursor:pointer}
+@media(max-width:760px){.moderation-row{flex-direction:column}.safety-actions{gap:10px}}
