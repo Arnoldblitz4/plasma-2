@@ -27,10 +27,13 @@ $;
 revoke all on function public.users_blocked_between(uuid, uuid) from public;
 grant execute on function public.users_blocked_between(uuid, uuid) to authenticated;
 
+drop policy if exists "members read own block list" on public.user_blocks;
 create policy "members read own block list" on public.user_blocks
 for select to authenticated using (blocker_id = auth.uid());
+drop policy if exists "members block other accounts" on public.user_blocks;
 create policy "members block other accounts" on public.user_blocks
 for insert to authenticated with check (blocker_id = auth.uid() and blocked_id <> auth.uid());
+drop policy if exists "members unblock own entries" on public.user_blocks;
 create policy "members unblock own entries" on public.user_blocks
 for delete to authenticated using (blocker_id = auth.uid());
 
@@ -41,8 +44,10 @@ create table if not exists public.terms_acceptances (
   primary key (user_id, terms_version)
 );
 alter table public.terms_acceptances enable row level security;
+drop policy if exists "members read own terms acceptance" on public.terms_acceptances;
 create policy "members read own terms acceptance" on public.terms_acceptances
 for select to authenticated using (user_id = auth.uid());
+drop policy if exists "members accept current terms" on public.terms_acceptances;
 create policy "members accept current terms" on public.terms_acceptances
 for insert to authenticated with check (user_id = auth.uid());
 
@@ -57,14 +62,18 @@ create table if not exists public.account_deletion_requests (
 create index if not exists account_deletion_requests_queue_idx
   on public.account_deletion_requests(status, created_at desc);
 alter table public.account_deletion_requests enable row level security;
+drop policy if exists "members create own deletion requests" on public.account_deletion_requests;
 create policy "members create own deletion requests" on public.account_deletion_requests
 for insert to authenticated with check (user_id = auth.uid() and status = 'open');
+drop policy if exists "members read own deletion requests and staff read queue" on public.account_deletion_requests;
 create policy "members read own deletion requests and staff read queue" on public.account_deletion_requests
 for select to authenticated using (user_id = auth.uid() or public.is_staff());
+drop policy if exists "staff update deletion requests" on public.account_deletion_requests;
 create policy "staff update deletion requests" on public.account_deletion_requests
 for update to authenticated using (public.is_staff()) with check (public.is_staff());
 
 -- Hide posts in either direction when a user has blocked or been blocked by the author.
+drop policy if exists "posts visible in approved communities to members" on public.community_posts;
 drop policy if exists "posts visible in approved communities to members" on public.community_posts;
 create policy "posts visible in approved communities to members" on public.community_posts
 for select to authenticated using (
