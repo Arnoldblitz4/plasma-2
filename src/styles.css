@@ -136,3 +136,15 @@ footer{border-top-color:#e0e6dc;color:#738176}
 .moderation-actions{display:flex;gap:10px;flex-wrap:wrap}
 .moderation-actions .text-link{border:0;background:transparent;color:#176b49;font-size:11px;cursor:pointer}
 @media(max-width:760px){.moderation-row{flex-direction:column}.safety-actions{gap:10px}}
+
+/* Marketplace enquiry inbox */
+.inbox-panel{margin-top:2rem;padding:clamp(1rem,2.5vw,1.75rem);border:1px solid var(--line,rgba(40,70,55,.16));border-radius:22px;background:var(--surface,rgba(255,255,255,.72))}
+.enquiry-list{display:grid;gap:1rem}
+.enquiry-card{padding:1.1rem;border:1px solid var(--line,rgba(40,70,55,.14));border-radius:16px;background:var(--card,rgba(255,255,255,.78))}
+.enquiry-card-head,.enquiry-card-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.enquiry-card-head h3{margin:.35rem 0 .2rem}
+.enquiry-card-head p,.enquiry-card-foot time{margin:0;color:var(--muted,#68766d);font-size:.88rem}
+.enquiry-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:1rem 0}
+.enquiry-status{display:inline-flex;align-items:center;padding:.35rem .65rem;border-radius:999px;background:rgba(36,117,81,.1);color:var(--ink,#244b37);font-size:.75rem;text-transform:capitalize}
+.enquiry-card-foot{align-items:center;flex-wrap:wrap;padding-top:.8rem;border-top:1px solid var(--line,rgba(40,70,55,.12))}
+@media(max-width:600px){.enquiry-card-head,.enquiry-card-foot{align-items:flex-start;flex-direction:column}.inbox-panel{padding:1rem}}
