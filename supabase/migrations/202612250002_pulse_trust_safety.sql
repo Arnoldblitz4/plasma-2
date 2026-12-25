@@ -13,6 +13,20 @@ create table if not exists public.user_blocks (
 create index if not exists user_blocks_blocked_idx on public.user_blocks(blocked_id, blocker_id);
 alter table public.user_blocks enable row level security;
 
+create or replace function public.users_blocked_between(user_a uuid, user_b uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.user_blocks b
+    where (b.blocker_id = user_a and b.blocked_id = user_b)
+       or (b.blocker_id = user_b and b.blocked_id = user_a)
+  );
+$;
+revoke all on function public.users_blocked_between(uuid, uuid) from public;
+grant execute on function public.users_blocked_between(uuid, uuid) to authenticated;
+
 create policy "members read own block list" on public.user_blocks
 for select to authenticated using (blocker_id = auth.uid());
 create policy "members block other accounts" on public.user_blocks
@@ -62,11 +76,7 @@ for select to authenticated using (
     select 1 from public.community_memberships m
     where m.community_id = public.community_posts.community_id and m.user_id = auth.uid()
   )
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_id = auth.uid() and b.blocked_id = public.community_posts.author_id)
-       or (b.blocker_id = public.community_posts.author_id and b.blocked_id = auth.uid())
-  )
+  and not public.users_blocked_between(auth.uid(), public.community_posts.author_id)
 );
 
 -- Reports are private to the reporter and moderation staff. Existing policies
