@@ -12,12 +12,14 @@ const groups=[{name:"Builders & Founders",members:"2.4k members",tag:"Entreprene
 const categories=["All","Design","Development","Creative","Community"];
 type ServiceCardData={id:string;name:string;category:string;person:string;detail:string;price:string;initials:string;tone:string};
 type CommunityCardData={id:string;name:string;members:string;tag:string;color:string};
+type CommunityPost={id:string;author_id:string;body:string;created_at:string;author:string};
 const discoveryTopics=[{name:"Design & identity",category:"Design",description:"Visual systems, product design and creative direction.",icon:"✳",tone:"violet"},{name:"Build with code",category:"Development",description:"Web apps, software projects and practical engineering.",icon:"⌘",tone:"cyan"},{name:"Video & storytelling",category:"Creative",description:"Editing, motion, photography and digital storytelling.",icon:"◒",tone:"orange"},{name:"People & communities",category:"Community",description:"Meet people learning, building and sharing together.",icon:"◎",tone:"lime"}];
 
 export default function App(){
  const [section,setSection]=useState<Section>("Home"),[query,setQuery]=useState(""),[activeCategory,setActiveCategory]=useState("All"),[joined,setJoined]=useState<string[]>([]),[saved,setSaved]=useState<string[]>([]),[notice,setNotice]=useState("");
  const [session,setSession]=useState<Session|null>(null),[profile,setProfile]=useState<Profile|null>(null),[profileOpen,setProfileOpen]=useState(false),[profileBusy,setProfileBusy]=useState(false),[profileLoading,setProfileLoading]=useState(false),[authOpen,setAuthOpen]=useState(false),[authMode,setAuthMode]=useState<"signin"|"signup">("signin");
  const [liveServices,setLiveServices]=useState<ServiceCardData[]>([]),[liveGroups,setLiveGroups]=useState<CommunityCardData[]>([]),[contentLoading,setContentLoading]=useState(false),[contentError,setContentError]=useState("");
+ const [liveJoinedIds,setLiveJoinedIds]=useState<string[]>([]),[selectedCommunity,setSelectedCommunity]=useState<CommunityCardData|null>(null),[communityPosts,setCommunityPosts]=useState<CommunityPost[]>([]),[postDraft,setPostDraft]=useState(""),[postsLoading,setPostsLoading]=useState(false),[postBusy,setPostBusy]=useState(false);
  const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[displayName,setDisplayName]=useState(""),[authBusy,setAuthBusy]=useState(false),[authError,setAuthError]=useState(""),[authMessage,setAuthMessage]=useState("");
  const [editName,setEditName]=useState(""),[editUsername,setEditUsername]=useState(""),[editBio,setEditBio]=useState(""),[editAccountType,setEditAccountType]=useState<Profile["account_type"]>("member"),[editAvatar,setEditAvatar]=useState("");
  const displayedServices=session?liveServices:services.map((s,i)=>({...s,id:"demo-"+i}));
@@ -35,29 +37,33 @@ export default function App(){
  },[]);
  useEffect(()=>{
   const client=supabase;
-  if(!client||!session?.user){setLiveServices([]);setLiveGroups([]);setContentError("");return;}
+  if(!client||!session?.user){setLiveServices([]);setLiveGroups([]);setLiveJoinedIds([]);setContentError("");return;}
   let active=true;
   const loadDiscovery=async()=>{
    setContentLoading(true);setContentError("");
    try{
-    const [{data:listings,error:listError},{data:communities,error:communityError},{data:categoriesData,error:categoryError}]=await Promise.all([
+    const [{data:listings,error:listError},{data:communities,error:communityError},{data:categoriesData,error:categoryError},{data:counts,error:countError},{data:myMemberships,error:membershipError}]=await Promise.all([
      client.from("service_listings").select("id,owner_id,category_id,title,description,price_label").eq("status","approved").order("created_at",{ascending:false}).limit(12),
      client.from("communities").select("id,owner_id,name,description,topic").eq("status","approved").order("created_at",{ascending:false}).limit(8),
-     client.from("service_categories").select("id,name")
+     client.from("service_categories").select("id,name"),
+     client.rpc("get_community_member_counts"),
+     client.from("community_memberships").select("community_id").eq("user_id",session.user.id)
     ]);
-    if(listError)throw listError;if(communityError)throw communityError;if(categoryError)throw categoryError;
+    if(listError)throw listError;if(communityError)throw communityError;if(categoryError)throw categoryError;if(countError)throw countError;if(membershipError)throw membershipError;
     const ownerIds=[...new Set([...(listings||[]).map(x=>x.owner_id),...(communities||[]).map(x=>x.owner_id)])];
     const {data:owners,error:ownerError}=ownerIds.length?await client.from("profiles").select("id,display_name,username,avatar_url").in("id",ownerIds):{data:[],error:null};
     if(ownerError)throw ownerError;
     const ownerMap=new Map((owners||[]).map(x=>[x.id,x]));
     const categoryMap=new Map((categoriesData||[]).map(x=>[x.id,x.name]));
+    const memberCountMap=new Map((counts||[]).map((x:any)=>[x.community_id,Number(x.member_count)]));
     if(!active)return;
     setLiveServices((listings||[]).map(item=>{
      const owner=ownerMap.get(item.owner_id);
      const category=categoryMap.get(item.category_id)||"Other";
      return {id:item.id,name:item.title,category,person:owner?.display_name||owner?.username||"PULSE member",detail:item.description,price:item.price_label||"Contact for details",initials:(owner?.display_name||"P").slice(0,2).toUpperCase(),tone:category==="Design"?"lavender":category==="Development"?"blue":category==="Creative"?"orange":"blue"};
     }));
-    setLiveGroups((communities||[]).map(item=>({id:item.id,name:item.name,members:"PULSE community",tag:item.topic||"Community",color:"violet"})));
+    setLiveGroups((communities||[]).map(item=>({id:item.id,name:item.name,members:(memberCountMap.get(item.id)||0).toLocaleString()+" members",tag:item.topic||"Community",color:"violet"})));
+    setLiveJoinedIds((myMemberships||[]).map((item:any)=>item.community_id));
    }catch(error){if(active)setContentError(error instanceof Error?error.message:"Could not load community content.");}
    finally{if(active)setContentLoading(false);}
   };
@@ -126,10 +132,44 @@ export default function App(){
   if(error){setAuthError(error.message);setAuthBusy(false);}
  };
  const openAuth=(mode:"signin"|"signup"="signin")=>{setAuthMode(mode);setAuthError("");setAuthMessage("");setAuthOpen(true)};
+
+ const toggleCommunity=async(community:CommunityCardData)=>{
+  if(!session){openAuth();return;}
+  if(!supabase)return;
+  const isJoined=liveJoinedIds.includes(community.id);
+  const result=isJoined
+   ?await supabase.from("community_memberships").delete().eq("community_id",community.id).eq("user_id",session.user.id)
+   :await supabase.from("community_memberships").insert({community_id:community.id,user_id:session.user.id});
+  if(result.error){notify(result.error.message);return;}
+  setLiveJoinedIds(old=>isJoined?old.filter(id=>id!==community.id):[...old,community.id]);
+  setLiveGroups(old=>old.map(item=>item.id===community.id?{...item,members:(Math.max(0,Number.parseInt(item.members,10)+(isJoined?-1:1))).toLocaleString()+" members"}:item));
+ };
+ const openCommunity=async(community:CommunityCardData)=>{
+  setSelectedCommunity(community);setCommunityPosts([]);setPostDraft("");
+  if(!session||!supabase){notify("Sign in and join this community to read its posts.");return;}
+  setPostsLoading(true);
+  const {data,error}=await supabase.from("community_posts").select("id,author_id,body,created_at").eq("community_id",community.id).order("created_at",{ascending:false}).limit(40);
+  if(error){notify(error.message);setPostsLoading(false);return;}
+  const ids=[...new Set((data||[]).map((post:any)=>post.author_id))];
+  const {data:authors}=ids.length?await supabase.from("profiles").select("id,display_name,username").in("id",ids):{data:[]};
+  const authorMap=new Map((authors||[]).map((author:any)=>[author.id,author.display_name||author.username||"PULSE member"]));
+  setCommunityPosts((data||[]).map((post:any)=>({...post,author:authorMap.get(post.author_id)||"PULSE member"})));
+  setPostsLoading(false);
+ };
+ const publishPost=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();
+  if(!session||!supabase||!selectedCommunity||!postDraft.trim())return;
+  setPostBusy(true);
+  const {error}=await supabase.from("community_posts").insert({community_id:selectedCommunity.id,author_id:session.user.id,body:postDraft.trim()});
+  if(error)notify(error.message);
+  else{setPostDraft("");await openCommunity(selectedCommunity);notify("Post published.");}
+  setPostBusy(false);
+ };
+
  const name=profile?.display_name||session?.user.email?.split("@")[0]||"Your profile";
  const initials=name.slice(0,1).toUpperCase();
 
- const groupCards=<div className="community-grid">{displayedGroups.map(g=><article className="community-card" key={g.id}><div className={"community-symbol "+g.color}>{g.name[0]}</div><div className="community-details"><span>{g.tag}</span><h3>{g.name}</h3><small>{g.members}</small></div><button className={joined.includes(g.name)?"join-button joined":"join-button"} onClick={()=>setJoined(old=>old.includes(g.name)?old.filter(x=>x!==g.name):[...old,g.name])}>{joined.includes(g.name)?"Joined":"Join"}</button></article>)}</div>;
+ const groupCards=<div className="community-grid">{displayedGroups.map(g=>{const isJoined=session?liveJoinedIds.includes(g.id):joined.includes(g.name);return <article className="community-card" key={g.id}><button className="community-open" onClick={()=>session?void openCommunity(g):openAuth()}><div className={"community-symbol "+g.color}>{g.name[0]}</div><div className="community-details"><span>{g.tag}</span><h3>{g.name}</h3><small>{g.members}</small></div></button><button className={isJoined?"join-button joined":"join-button"} onClick={()=>session?void toggleCommunity(g):openAuth()}>{isJoined?"Joined":"Join"}</button></article>})}</div>;
  const serviceCards=<div className="service-grid">{filtered.map((s,i)=><article className="service-card" key={s.id}><div className={"service-art art-"+s.tone}><span className="art-number">0{i+1}</span><span className="art-symbol">{i===0?"✳":i===1?"⌘":"◒"}</span><button className={saved.includes(s.name)?"save-button saved":"save-button"} onClick={()=>setSaved(old=>old.includes(s.name)?old.filter(x=>x!==s.name):[...old,s.name])}><Bookmark size={16}/></button></div><div className="service-info"><span className="category">{s.category}</span><h3>{s.name}</h3><p>{s.detail}</p><div className="service-footer"><span className="provider"><span className="avatar avatar-provider">{s.initials}</span>{s.person}</span><b>{s.price}</b></div><button className="outline-button" onClick={()=>notify(session?"Service enquiries will be enabled after marketplace services are connected.":"Sign in to continue with service enquiries.")}>{session?"View service":"Sign in to enquire"} <ArrowUpRight size={15}/></button></div></article>)}</div>;
 
  return <div className="app-shell">
@@ -139,9 +179,9 @@ export default function App(){
  {section==="Home"&&<>{session&&<div className="content-status" role="status">{contentLoading?"Loading approved PULSE content…":contentError?<><span>{contentError}</span><button className="text-link" onClick={()=>window.location.reload()}>Try again</button></>:liveServices.length===0&&liveGroups.length===0?"No approved services or communities have been published yet.":"Showing approved community content."}</div>}<div className="hero-panel"><div className="hero-glow"/><div className="hero-copy"><span className="hero-kicker">THE PULSE COMMUNITY</span><h2>Good things happen<br/>when we <em>connect.</em></h2><p>A new space for people building, sharing and growing together.</p><button className="hero-button" onClick={()=>setSection("Discover")}>Explore your world <ArrowUpRight size={16}/></button></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orb orb-main">P</div><div className="orb orb-small orb-a">✳</div><div className="orb orb-small orb-b">↗</div><div className="orb orb-small orb-c">✦</div></div><div className="hero-index">01 <span/> 03</div></div><div className="section-heading"><div><span className="eyebrow">GOOD WORK, GOOD PEOPLE</span><h2>Made to move you forward</h2></div><button className="text-link" onClick={()=>setSection("Marketplace")}>Explore marketplace <ArrowUpRight size={15}/></button></div>{serviceCards}<div className="section-heading community-heading"><div><span className="eyebrow">FIND YOUR PEOPLE</span><h2>Communities with momentum</h2></div><button className="text-link" onClick={()=>setSection("Communities")}>View all <ArrowUpRight size={15}/></button></div>{groupCards}</>}
  {section==="Marketplace"&&<>{session&&<div className="content-status" role="status">{contentLoading?"Loading approved PULSE content…":contentError?<><span>{contentError}</span><button className="text-link" onClick={()=>window.location.reload()}>Try again</button></>:null}</div>}<div className="section-heading inner-heading"><div><span className="eyebrow">SKILLS MEET OPPORTUNITY</span><h2>Find the right people for the work.</h2><p className="section-description">{session?"Approved services from the PULSE community.":"Sign in to browse approved services and community listings."}</p></div></div><div className="filter-row" aria-label="Filter services by category">{categories.map(category=><button key={category} className={activeCategory===category?"filter-chip selected":"filter-chip"} onClick={()=>setActiveCategory(category)}>{category}</button>)}</div>{serviceCards}{filtered.length===0&&<div className="empty-state-card"><div className="empty-state-icon"><Search size={20}/></div><b>No matching services</b><p>Try another search or choose a different category.</p><button className="text-link" onClick={()=>{setQuery("");setActiveCategory("All")}}>Clear filters <ArrowUpRight size={14}/></button></div>}</>}
  {section==="Discover"&&<>{session&&<div className="content-status" role="status">{contentLoading?"Loading approved PULSE content…":contentError?<><span>{contentError}</span><button className="text-link" onClick={()=>window.location.reload()}>Try again</button></>:null}</div>}<div className="section-heading inner-heading"><div><span className="eyebrow"><Compass size={13}/> EXPAND YOUR CIRCLE</span><h2>Find your next direction.</h2><p className="section-description">Explore interests, discover services and find communities built around shared goals.</p></div></div><div className="discover-feature"><div><span className="feature-kicker">START EXPLORING</span><h3>Ideas move further<br/>when they <em>connect.</em></h3><p>Choose an interest to see relevant work and people across PULSE.</p></div><div className="feature-mark">P<span>+</span></div></div><div className="section-heading discover-subheading"><div><span className="eyebrow">BROWSE BY INTEREST</span><h2>What brings you here?</h2></div></div><div className="topic-grid">{discoveryTopics.map(topic=><button className={"topic-card topic-"+topic.tone} key={topic.category} onClick={()=>{setActiveCategory(topic.category==="Community"?"All":topic.category);setSection(topic.category==="Community"?"Communities":"Marketplace")}}><span className="topic-icon">{topic.icon}</span><span className="topic-category">{topic.category}</span><b>{topic.name}</b><small>{topic.description}</small><span className="topic-action">Explore <ArrowUpRight size={14}/></span></button>)}</div><div className="section-heading discover-subheading"><div><span className="eyebrow">COMMUNITY PICKS</span><h2>Find your people</h2></div><button className="text-link" onClick={()=>setSection("Communities")}>All communities <ArrowUpRight size={15}/></button></div>{groupCards}<div className="discover-bottom-cta"><div><b>Have a skill to share?</b><p>Explore the marketplace and see what people are creating.</p></div><button className="primary-button" onClick={()=>{setActiveCategory("All");setSection("Marketplace")}}>Browse services <ArrowUpRight size={15}/></button></div></>}
- {section==="Communities"&&<><div className="section-heading inner-heading"><div><span className="eyebrow">SHARED INTERESTS, REAL PROGRESS</span><h2>Find your corner of PULSE.</h2></div></div>{groupCards}</>}
+ {section==="Communities"&&<><div className="section-heading inner-heading"><div><span className="eyebrow">SHARED INTERESTS, REAL PROGRESS</span><h2>Find your corner of PULSE.</h2><p className="section-description">Join a community to meet members and take part in conversations.</p></div></div>{session&&<div className="content-status" role="status">{contentLoading?"Loading communities…":contentError?contentError:"Memberships and posts are connected to your account."}</div>}{selectedCommunity?<section className="community-detail"><button className="text-link" onClick={()=>setSelectedCommunity(null)}>← All communities</button><div className="community-detail-head"><div><span className="eyebrow">{selectedCommunity.tag}</span><h2>{selectedCommunity.name}</h2><p>{selectedCommunity.members}</p></div><button className={liveJoinedIds.includes(selectedCommunity.id)?"join-button joined":"join-button"} onClick={()=>void toggleCommunity(selectedCommunity)}>{liveJoinedIds.includes(selectedCommunity.id)?"Leave":"Join community"}</button></div>{liveJoinedIds.includes(selectedCommunity.id)?<><form className="post-composer" onSubmit={publishPost}><label htmlFor="community-post">Start a conversation</label><textarea id="community-post" rows={3} maxLength={3000} value={postDraft} onChange={e=>setPostDraft(e.target.value)} placeholder="Share an update, idea or question with the community…"/><button className="primary-button" disabled={postBusy||!postDraft.trim()}>{postBusy?"Publishing…":"Publish post"}</button></form><div className="section-heading"><div><span className="eyebrow">COMMUNITY FEED</span><h2>Recent conversations</h2></div></div>{postsLoading?<div className="empty-state-card">Loading posts…</div>:communityPosts.length===0?<div className="empty-state-card"><b>No posts yet</b><p>Start the first conversation in this community.</p></div>:<div className="community-post-list">{communityPosts.map(post=><article className="community-post" key={post.id}><div className="post-meta"><b>{post.author}</b><time>{new Date(post.created_at).toLocaleString()}</time></div><p>{post.body}</p></article>)}</div>}</>:<div className="empty-state-card"><b>Join to participate</b><p>Community posts are available to members. Join this community to read and publish posts.</p><button className="primary-button" onClick={()=>void toggleCommunity(selectedCommunity)}>Join community</button></div>}</section>:groupCards}</>}
  {section==="Apps"&&<><div className="section-heading inner-heading"><div><span className="eyebrow">THE KIMULI TECHNOLOGIES ECOSYSTEM</span><h2>More ways to learn, play and create.</h2></div></div><div className="apps-grid"><article className="app-directory-card"><div className="directory-icon"><BookOpen size={25}/></div><span className="category">LEARNING</span><h3>Master Mind</h3><p>Study notes, explanations, interactive quizzes and learning progress.</p><span className="app-status">In development</span></article><article className="app-directory-card"><div className="directory-icon"><Gamepad2 size={25}/></div><span className="category">GAMING</span><h3>INTERSTELLAR</h3><p>A story-driven science-fiction game with space exploration and missions.</p><span className="app-status">In development</span></article><article className="app-directory-card"><div className="directory-icon"><LayoutGrid size={25}/></div><span className="category">COMMUNITY</span><h3>PULSE</h3><p>Discover people, services and communities in one place.</p><span className="app-status current">You are here</span></article></div><div className="ecosystem-note"><b>More from KIMULI Technologies</b><p>Explore other KIMULI applications and company information. Official downloads will be added when their release pages are available.</p></div></>}{section==="Workspace"&&<><div className="section-heading inner-heading"><div><span className="eyebrow">YOUR WORK, IN ONE PLACE</span><h2>A clearer view of what you're building.</h2></div></div><div className="workspace-grid"><div className="workspace-tile"><BriefcaseBusiness/><h3>Your storefront</h3><p>Present your services and make it easier for people to find your work.</p></div><div className="workspace-tile"><MessageCircle/><h3>Enquiries</h3><p>Keep customer conversations and project requests organised.</p></div><div className="workspace-tile"><Film/><h3>Creator corner</h3><p>Share your creative work and build an audience around it.</p></div></div></>}
- <footer><span>© 2026 KIMULI TECHNOLOGIES · PULSE</span><span>Built for people with ideas.</span><span>Connect · Create · Grow</span></footer></div></main>
+ <footer><span>© 2026 PULSE</span><span>An independent product by KIMULI Technologies.</span><span>Connect · Create · Discover</span></footer></div></main>
  <nav className="mobile-nav">{nav.map(item=>{const Icon=item.icon;return <button key={item.label} className={section===item.label?"mobile-active":""} onClick={()=>setSection(item.label)}><Icon size={19}/><small>{item.label}</small></button>})}</nav>
  {authOpen&&<div className="auth-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setAuthOpen(false)}}><section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-close" aria-label="Close" onClick={()=>setAuthOpen(false)}><X size={19}/></button><span className="auth-mark">P</span><div className="eyebrow">WELCOME TO PULSE</div><h2 id="auth-title">{authMode==="signin"?"Sign in to your space":"Create your account"}</h2><p className="auth-subtitle">{authMode==="signin"?"Pick up where you left off.":"Join the community and start building."}</p>
  {!isSupabaseConfigured?<div className="auth-alert">Supabase is not configured in this app build. Add the project URL and publishable key to your local <code>.env.local</code>, then rebuild.</div>:null}
