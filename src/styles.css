@@ -173,3 +173,11 @@ footer{border-top-color:#e0e6dc;color:#738176}
 .enquiry-status{display:inline-flex;align-items:center;padding:.35rem .65rem;border-radius:999px;background:rgba(36,117,81,.1);color:var(--ink,#244b37);font-size:.75rem;text-transform:capitalize}
 .enquiry-card-foot{align-items:center;flex-wrap:wrap;padding-top:.8rem;border-top:1px solid var(--line,rgba(40,70,55,.12))}
 @media(max-width:600px){.enquiry-card-head,.enquiry-card-foot{align-items:flex-start;flex-direction:column}.inbox-panel{padding:1rem}}
+
+.blocked-members-panel{margin:14px 0;padding:13px;border:1px solid #dce8d8;border-radius:11px;background:#f7f9f3;color:#315b43}
+.blocked-members-panel> b{font-size:12px}
+.blocked-member-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #e4ebe0;margin-top:8px}
+.blocked-member-row>span{display:grid;gap:3px;min-width:0}
+.blocked-member-row b{font-size:11px;overflow-wrap:anywhere}
+.blocked-member-row small{font-size:10px;color:#758579}
+.blocked-member-row .text-link{border:0;background:transparent;color:#176b49;font-size:11px;font-weight:700;cursor:pointer}
