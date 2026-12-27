@@ -8,6 +8,7 @@ type Section = "Home" | "Discover" | "Marketplace" | "Communities" | "Workspace"
 type Profile = { display_name: string; username: string | null; avatar_url: string | null; bio: string; account_type: "member" | "creator" | "business" };
 type ServiceCardData={id:string;name:string;category:string;person:string;detail:string;price:string;initials:string;tone:string;ownerId?:string};
 type EnquiryItem={id:string;listing_id:string;sender_id:string;provider_id:string;message:string;status:"open"|"in_progress"|"closed";created_at:string;listingTitle:string;otherParty:string;direction:"received"|"sent"};
+type NotificationItem={id:string;notification_type:"new_enquiry"|"enquiry_status"|"community_post";title:string;body:string;target_type:"enquiry"|"community";target_id:string;read_at:string|null;created_at:string};
 const nav = [{label:"Home",icon:Home},{label:"Discover",icon:Compass},{label:"Marketplace",icon:BriefcaseBusiness},{label:"Communities",icon:Users},{label:"Workspace",icon:Settings2},{label:"Apps",icon:LayoutGrid}] as const;
 const services: Omit<ServiceCardData,"id">[]=[{name:"Brand identity design",category:"Design",person:"Amina K.",detail:"Visual identity systems for growing teams.",price:"From UGX 180k",initials:"AK",tone:"lavender"},{name:"Web development",category:"Development",person:"Daniel M.",detail:"Fast, responsive websites and web apps.",price:"From UGX 350k",initials:"DM",tone:"blue"},{name:"Video editing",category:"Creative",person:"Nia Studio",detail:"Short-form edits, reels and product stories.",price:"From UGX 90k",initials:"NS",tone:"orange"}];
 const groups=[{name:"Builders & Founders",members:"2.4k members",tag:"Entrepreneurship",color:"violet"},{name:"Design Circle",members:"1.8k members",tag:"Creative",color:"cyan"},{name:"Code Together",members:"3.1k members",tag:"Technology",color:"lime"}];
@@ -24,6 +25,7 @@ export default function App(){
  const [liveServices,setLiveServices]=useState<ServiceCardData[]>([]),[liveGroups,setLiveGroups]=useState<CommunityCardData[]>([]),[contentLoading,setContentLoading]=useState(false),[contentError,setContentError]=useState("");
  const [selectedService,setSelectedService]=useState<ServiceCardData|null>(null),[enquiryDraft,setEnquiryDraft]=useState(""),[enquiryBusy,setEnquiryBusy]=useState(false);
  const [enquiries,setEnquiries]=useState<EnquiryItem[]>([]),[enquiriesLoading,setEnquiriesLoading]=useState(false),[enquiriesError,setEnquiriesError]=useState("");
+ const [notifications,setNotifications]=useState<NotificationItem[]>([]),[notificationOpen,setNotificationOpen]=useState(false),[notificationsLoading,setNotificationsLoading]=useState(false);
  const [listingOpen,setListingOpen]=useState(false),[listingTitle,setListingTitle]=useState(""),[listingCategory,setListingCategory]=useState(""),[listingDescription,setListingDescription]=useState(""),[listingPrice,setListingPrice]=useState(""),[listingBusy,setListingBusy]=useState(false);
  const [liveJoinedIds,setLiveJoinedIds]=useState<string[]>([]),[selectedCommunity,setSelectedCommunity]=useState<CommunityCardData|null>(null),[communityPosts,setCommunityPosts]=useState<CommunityPost[]>([]),[postDraft,setPostDraft]=useState(""),[postsLoading,setPostsLoading]=useState(false),[postBusy,setPostBusy]=useState(false);
  const [blockedIds,setBlockedIds]=useState<string[]>([]),[termsAccepted,setTermsAccepted]=useState(false),[termsOpen,setTermsOpen]=useState(false),[safetyOpen,setSafetyOpen]=useState(false),[reportTarget,setReportTarget]=useState<{type:"post"|"community"|"profile";id:string}|null>(null),[reportReason,setReportReason]=useState(""),[reportBusy,setReportBusy]=useState(false),[isStaff,setIsStaff]=useState(false),[moderationReports,setModerationReports]=useState<ModerationReport[]>([]),[deletionBusy,setDeletionBusy]=useState(false);
@@ -298,6 +300,47 @@ export default function App(){
    notify(status==="closed"?"Enquiry marked complete.":"Enquiry marked in progress.");
   };
 
+
+ const unreadNotificationCount=notifications.filter(item=>!item.read_at).length;
+ const loadNotifications=async()=>{
+  if(!supabase||!session?.user){setNotifications([]);return;}
+  setNotificationsLoading(true);
+  const {data,error}=await supabase.from("notifications").select("id,notification_type,title,body,target_type,target_id,read_at,created_at").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(30);
+  if(error){notify(error.message);setNotificationsLoading(false);return;}
+  setNotifications((data||[]) as NotificationItem[]);
+  setNotificationsLoading(false);
+ };
+ const toggleNotifications=async()=>{
+  if(!session){openAuth();return;}
+  setNotificationOpen(value=>!value);
+  await loadNotifications();
+ };
+ const markNotificationRead=async(id:string)=>{
+  if(!supabase)return;
+  const {error}=await supabase.rpc("mark_notification_read",{p_notification_id:id});
+  if(error){notify(error.message);return;}
+  setNotifications(old=>old.map(item=>item.id===id?{...item,read_at:new Date().toISOString()}:item));
+ };
+ const markAllNotificationsRead=async()=>{
+  if(!supabase)return;
+  const {error}=await supabase.rpc("mark_all_notifications_read");
+  if(error){notify(error.message);return;}
+  const now=new Date().toISOString();
+  setNotifications(old=>old.map(item=>({...item,read_at:item.read_at||now})));
+ };
+ const openNotification=async(item:NotificationItem)=>{
+  if(!item.read_at)await markNotificationRead(item.id);
+  setNotificationOpen(false);
+  if(item.target_type==="enquiry"){setSection("Workspace");return;}
+  setSection("Communities");
+  const community=liveGroups.find(group=>group.id===item.target_id);
+  if(community)void openCommunity(community);
+ };
+ useEffect(()=>{
+  if(!session?.user){setNotifications([]);setNotificationOpen(false);return;}
+  void loadNotifications();
+ },[session?.user.id]);
+
 const name=profile?.display_name||session?.user.email?.split("@")[0]||"Your profile";
  const initials=name.slice(0,1).toUpperCase();
 
@@ -306,7 +349,7 @@ const name=profile?.display_name||session?.user.email?.split("@")[0]||"Your prof
 
  return <div className="app-shell">
  <aside className="sidebar"><a className="brand" href="#home" onClick={e=>{e.preventDefault();setSection("Home")}}><span className="brand-mark"><img src="/pulse-mark.svg" alt="" /></span><span>PULSE<span className="brand-dot">.</span><small>CONNECT · CREATE · DISCOVER</small></span></a><div className="workspace-label">YOUR SPACE</div><nav>{nav.map(item=>{const Icon=item.icon;return <button key={item.label} className={section===item.label?"nav-item active":"nav-item"} onClick={()=>setSection(item.label)}><Icon size={18}/><span>{item.label}</span></button>})}</nav><div className="sidebar-bottom"><div className="upgrade-card"><div className="upgrade-icon"><Zap size={17}/></div><b>Make room to grow.</b><p>Tools for your next big move.</p><button onClick={()=>notify("Membership options are not active in this prototype.")}>Explore plans <ArrowUpRight size={14}/></button></div><button className="profile-mini" onClick={openProfile}><span className="avatar avatar-self">{initials}</span><span><b>{session?name:"Your profile"}</b><small>{session?"Account connected":"Sign in or create account"}</small></span><Settings2 size={16}/></button></div></aside>
- <main className="main-area"><header className="topbar"><div className="mobile-brand"><span className="brand-mark"><img src="/pulse-mark.svg" alt="" /></span> PULSE</div><div className="search-wrap"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search people, services and communities"/></div><div className="top-actions"><button className="icon-button" aria-label="Notifications" onClick={()=>notify("You're all caught up.")}><Bell size={19}/></button>{session?<button className="account-chip" onClick={openProfile} title="Open profile settings">{profile?.avatar_url?<img className="avatar avatar-self account-avatar-image" src={profile.avatar_url} alt="" referrerPolicy="no-referrer"/>:<span className="avatar avatar-self">{initials}</span>}<span>{name}</span><Settings2 size={15}/></button>:<button className="sign-in-button" onClick={()=>openAuth()}>Sign in</button>}</div></header>
+ <main className="main-area"><header className="topbar"><div className="mobile-brand"><span className="brand-mark"><img src="/pulse-mark.svg" alt="" /></span> PULSE</div><div className="search-wrap"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search people, services and communities"/></div><div className="top-actions"><button className={"icon-button notification-trigger"+(notificationOpen?" active":"")} aria-label={unreadNotificationCount+" unread notifications"} aria-expanded={notificationOpen} onClick={()=>void toggleNotifications()}><Bell size={19}/>{unreadNotificationCount>0&&<span className="notification-count">{unreadNotificationCount>9?"9+":unreadNotificationCount}</span>}</button>{notificationOpen&&<div className="notifications-panel"><div className="notifications-heading"><div><b>Notifications</b><small>{unreadNotificationCount} unread</small></div>{unreadNotificationCount>0&&<button className="text-link" onClick={()=>void markAllNotificationsRead()}>Mark all read</button>}</div>{notificationsLoading?<div className="notification-empty">Loading notifications…</div>:notifications.length===0?<div className="notification-empty">You're all caught up. New enquiries and community activity will appear here.</div>:<div className="notification-list">{notifications.map(item=><button className={"notification-item"+(!item.read_at?" unread":"")} key={item.id} onClick={()=>void openNotification(item)}><span className="notification-dot"/><span className="notification-copy"><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></span></button>)}</div>}</div>{session?<button className="account-chip" onClick={openProfile} title="Open profile settings">{profile?.avatar_url?<img className="avatar avatar-self account-avatar-image" src={profile.avatar_url} alt="" referrerPolicy="no-referrer"/>:<span className="avatar avatar-self">{initials}</span>}<span>{name}</span><Settings2 size={15}/></button>:<button className="sign-in-button" onClick={()=>openAuth()}>Sign in</button>}</div></header>
  <div className="content"><div className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> YOUR WORLD, IN MOTION</div><h1>{section==="Home"?<>Build something<br/><em>that moves you.</em></>:section}</h1><p className="intro">{session?"Welcome back, "+name+".":section==="Home"?"Find your people, discover great work, and turn ideas into momentum.":"Explore "+section.toLowerCase()+" and find your next connection."}</p></div><button className="primary-button" onClick={()=>session?setListingOpen(true):openAuth("signup")}><Plus size={17}/> {session?"List a service":"Join PULSE"}</button></div>
  {section==="Home"&&<>{session&&<div className="content-status" role="status">{contentLoading?"Loading approved PULSE content…":contentError?<><span>{contentError}</span><button className="text-link" onClick={()=>window.location.reload()}>Try again</button></>:liveServices.length===0&&liveGroups.length===0?"No approved services or communities have been published yet.":"Showing approved community content."}</div>}<div className="hero-panel"><div className="hero-glow"/><div className="hero-copy"><span className="hero-kicker">THE PULSE COMMUNITY</span><h2>Good things happen<br/>when we <em>connect.</em></h2><p>A new space for people building, sharing and growing together.</p><button className="hero-button" onClick={()=>setSection("Discover")}>Explore your world <ArrowUpRight size={16}/></button></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orb orb-main">P</div><div className="orb orb-small orb-a">✳</div><div className="orb orb-small orb-b">↗</div><div className="orb orb-small orb-c">✦</div></div><div className="hero-index">01 <span/> 03</div></div><div className="section-heading"><div><span className="eyebrow">GOOD WORK, GOOD PEOPLE</span><h2>Made to move you forward</h2></div><button className="text-link" onClick={()=>setSection("Marketplace")}>Explore marketplace <ArrowUpRight size={15}/></button></div>{serviceCards}<div className="section-heading community-heading"><div><span className="eyebrow">FIND YOUR PEOPLE</span><h2>Communities with momentum</h2></div><button className="text-link" onClick={()=>setSection("Communities")}>View all <ArrowUpRight size={15}/></button></div>{groupCards}</>}
  {section==="Marketplace"&&<>{session&&<div className="content-status" role="status">{contentLoading?"Loading approved PULSE content…":contentError?<><span>{contentError}</span><button className="text-link" onClick={()=>window.location.reload()}>Try again</button></>:null}</div>}<div className="section-heading inner-heading"><div><span className="eyebrow">SKILLS MEET OPPORTUNITY</span><h2>Find the right people for the work.</h2><p className="section-description">{session?"Approved services from the PULSE community.":"Sign in to browse approved services and community listings."}</p></div></div><div className="filter-row" aria-label="Filter services by category">{categories.map(category=><button key={category} className={activeCategory===category?"filter-chip selected":"filter-chip"} onClick={()=>setActiveCategory(category)}>{category}</button>)}</div>{serviceCards}{filtered.length===0&&<div className="empty-state-card"><div className="empty-state-icon"><Search size={20}/></div><b>No matching services</b><p>Try another search or choose a different category.</p><button className="text-link" onClick={()=>{setQuery("");setActiveCategory("All")}}>Clear filters <ArrowUpRight size={14}/></button></div>}</>}
