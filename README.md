@@ -48,6 +48,7 @@ Use a dedicated PULSE Supabase project. Apply migrations in this order:
 2. `supabase/migrations/202612250001_pulse_community_counts.sql`
 3. `supabase/migrations/202612250002_pulse_trust_safety.sql`
 4. `supabase/migrations/202612270001_pulse_notifications.sql`
+5. `supabase/migrations/202612270002_pulse_rls_hardening.sql`
 
 Set the GitHub Actions repository secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the project URL and publishable/anon key. The URL must be the project root, without `/rest/v1/`.
 
